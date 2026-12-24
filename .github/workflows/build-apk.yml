@@ -26,37 +26,98 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Ensure Android SDK 34 & Build Tools
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using ANDROID_HOME=$SDK_DIR"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0" || true
+          fi
 
       - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
+      - name: Compute Auto Version
+        id: version
         run: |
-          gradle assembleDebug --no-daemon \
-            -PMITRADESK_APP_URL="${{ vars.MITRADESK_APP_URL || 'https://ais-pre-gn4ko4g6s6atvzf66qmrhw-515426382523.asia-east1.run.app' }}"
+          CODE=$((10 + ${{ github.run_number }}))
+          NAME="1.1.${{ github.run_number }}"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Auto-version: v$NAME (versionCode=$CODE)"
 
-      - name: Rename APK for easy download
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MitraDesk-latest.apk
+      - name: Prepare Release Keystore (from GitHub Secrets)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KS_FILE="$RUNNER_TEMP/mitradesk-release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KS_FILE"
+            echo "keystore_path=$KS_FILE" >> "$GITHUB_OUTPUT"
+            echo "signed_release=true" >> "$GITHUB_OUTPUT"
+            echo "build_type=Release (Signed)" >> "$GITHUB_OUTPUT"
+            echo "Release signing enabled using fixed GitHub Secret keystore."
+          else
+            echo "signed_release=false" >> "$GITHUB_OUTPUT"
+            echo "build_type=Debug (Temporary key)" >> "$GITHUB_OUTPUT"
+            echo "::warning::Keystore secrets are not fully configured yet. Falling back to debug APK build."
+          fi
+
+      - name: Build APK
+        env:
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.signing.outputs.signed_release }}" = "true" ]; then
+            gradle assembleRelease --no-daemon --stacktrace \
+              -PVERSION_CODE="${{ steps.version.outputs.code }}" \
+              -PVERSION_NAME="${{ steps.version.outputs.name }}" \
+              -PMITRADESK_APP_URL="${{ vars.MITRADESK_APP_URL || 'https://ais-pre-gn4ko4g6s6atvzf66qmrhw-515426382523.asia-east1.run.app' }}"
+            cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/MitraDesk-latest.apk
+          else
+            gradle assembleDebug --no-daemon --stacktrace \
+              -PVERSION_CODE="${{ steps.version.outputs.code }}" \
+              -PVERSION_NAME="${{ steps.version.outputs.name }}" \
+              -PMITRADESK_APP_URL="${{ vars.MITRADESK_APP_URL || 'https://ais-pre-gn4ko4g6s6atvzf66qmrhw-515426382523.asia-east1.run.app' }}"
+            cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/MitraDesk-latest.apk
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mitradesk-release.jks"
 
       - name: Upload APK as Workflow Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MitraDesk-APK
-          path: android/app/build/outputs/apk/debug/MitraDesk-latest.apk
+          name: MitraDesk-APK-v${{ steps.version.outputs.name }}
+          path: android/app/build/outputs/apk/MitraDesk-latest.apk
 
       - name: Publish Latest APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: MitraDesk Android App (Latest)
+          name: MitraDesk Android App v${{ steps.version.outputs.name }} (Build ${{ steps.version.outputs.code }})
           body: |
-            Automated build of **MitraDesk** Android APK with native Truecaller-style Caller ID popup for saved Spice Money & Fino Bank retailers.
+            Automated **${{ steps.signing.outputs.build_type }}** build of **MitraDesk** Android APK **v${{ steps.version.outputs.name }}** (`versionCode: ${{ steps.version.outputs.code }}`) with offline Truecaller-style Caller ID popup for saved Spice Money & Fino Bank retailers.
             - Install on Android phone
             - Allow **Caller ID & Spam App** and **Display over other apps** permissions
-          files: android/app/build/outputs/apk/debug/MitraDesk-latest.apk
+          files: android/app/build/outputs/apk/MitraDesk-latest.apk
           prerelease: false
           make_latest: 'true'

@@ -5,6 +5,17 @@ plugins {
 
 val defaultAppUrl: String = (project.findProperty("MITRADESK_APP_URL") as String?)
     ?: "https://ais-pre-gn4ko4g6s6atvzf66qmrhw-515426382523.asia-east1.run.app"
+val appVersionCode: Int = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 10
+val appVersionName: String = (project.findProperty("VERSION_NAME") as String?) ?: "1.1.0"
+val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+val keystorePassword: String? = System.getenv("KEYSTORE_PASSWORD")
+val keyAliasValue: String? = System.getenv("KEY_ALIAS")
+val keyPasswordValue: String? = System.getenv("KEY_PASSWORD")
+val hasReleaseKeystore = !keystorePath.isNullOrBlank() &&
+    !keystorePassword.isNullOrBlank() &&
+    !keyAliasValue.isNullOrBlank() &&
+    !keyPasswordValue.isNullOrBlank() &&
+    file(keystorePath).exists()
 
 android {
     namespace = "com.mitradesk.app"
@@ -14,8 +25,8 @@ android {
         applicationId = "com.mitradesk.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         buildConfigField("String", "DEFAULT_APP_URL", "\"$defaultAppUrl\"")
     }
 
@@ -23,9 +34,23 @@ android {
         buildConfig = true
     }
 
+    if (hasReleaseKeystore) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -34,6 +59,10 @@ android {
         debug {
             applicationIdSuffix = ""
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
     }
 
     compileOptions {

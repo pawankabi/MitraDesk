@@ -75,6 +75,7 @@ import {
 } from './types';
 
 const GITHUB_REPO_STORAGE_KEY = 'mitradesk_github_repo';
+const DEFAULT_GITHUB_REPO = 'pawankabi/MitraDesk';
 
 function MitraDeskApp() {
   const [authReady, setAuthReady] = useState(false);
@@ -84,9 +85,9 @@ function MitraDeskApp() {
   const [showApkModal, setShowApkModal] = useState(false);
   const [githubRepo, setGithubRepo] = useState<string>(() => {
     try {
-      return localStorage.getItem(GITHUB_REPO_STORAGE_KEY) || '';
+      return localStorage.getItem(GITHUB_REPO_STORAGE_KEY) || DEFAULT_GITHUB_REPO;
     } catch {
-      return '';
+      return DEFAULT_GITHUB_REPO;
     }
   });
 
@@ -158,7 +159,7 @@ function MitraDeskApp() {
           if (Array.isArray(data.customCompanies)) {
             setCustomCompanies(data.customCompanies.filter((c): c is string => typeof c === 'string'));
           }
-          if (typeof data.githubRepo === 'string') {
+          if (typeof data.githubRepo === 'string' && data.githubRepo.trim().length > 0) {
             setGithubRepo(data.githubRepo);
             try {
               localStorage.setItem(GITHUB_REPO_STORAGE_KEY, data.githubRepo);
