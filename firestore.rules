@@ -1,0 +1,290 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidAltContact(entry) {
+      return entry is map
+        && entry.keys().hasAll(['phone', 'label'])
+        && entry.keys().hasOnly(['phone', 'label'])
+        && entry.phone is string && entry.phone.size() >= 10 && entry.phone.size() <= 15 && entry.phone.matches('^[0-9]{10,15}$')
+        && entry.label is string && entry.label.size() <= 40;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'language', 'customCompanies', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'language', 'customCompanies', 'githubRepo', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.language in ['hi', 'en']
+        && data.customCompanies is list
+        && data.customCompanies.size() <= 20
+        && (data.customCompanies.size() == 0 || (data.customCompanies[0] is string && data.customCompanies[0].size() >= 1 && data.customCompanies[0].size() <= 60))
+        && (!('githubRepo' in data) || (data.githubRepo is string && data.githubRepo.size() <= 120 && data.githubRepo.matches('^$|^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Retailer (backward compatible with legacy docs missing address / altContacts)
+    function isValidRetailer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'company', 'location', 'name', 'shopName', 'retailerId',
+          'mobile', 'altMobile', 'businessType', 'details', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'company', 'location', 'address', 'name', 'shopName', 'retailerId',
+          'mobile', 'altMobile', 'altContacts', 'businessType', 'details', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 60
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 100
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.shopName is string && data.shopName.size() <= 120
+        && data.retailerId is string && data.retailerId.size() <= 50
+        && data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 15 && data.mobile.matches('^[0-9]{10,15}$')
+        && data.altMobile is string && data.altMobile.size() <= 15 && data.altMobile.matches('^$|^[0-9]{10,15}$')
+        && (!('altContacts' in data) || (
+          data.altContacts is list
+          && data.altContacts.size() <= 15
+          && (data.altContacts.size() == 0 || isValidAltContact(data.altContacts[0]))
+        ))
+        && data.businessType is string && data.businessType.size() <= 120
+        && data.details is string && data.details.size() <= 1000
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: Lead
+    function isValidLead(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'shopName', 'mobile', 'location', 'interestedCompany',
+          'status', 'followUpDate', 'notes', 'convertedRetailerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'shopName', 'mobile', 'location', 'interestedCompany',
+          'status', 'followUpDate', 'notes', 'convertedRetailerId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.shopName is string && data.shopName.size() <= 120
+        && data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 15 && data.mobile.matches('^[0-9]{10,15}$')
+        && data.location is string && data.location.size() >= 1 && data.location.size() <= 100
+        && data.interestedCompany is string && data.interestedCompany.size() >= 1 && data.interestedCompany.size() <= 60
+        && data.status in ['new', 'follow_up', 'docs_pending', 'converted', 'not_interested']
+        && data.followUpDate is string && data.followUpDate.size() <= 20 && data.followUpDate.matches('^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.notes is string && data.notes.size() <= 1000
+        && data.convertedRetailerId is string && data.convertedRetailerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CallLog
+    function isValidCallLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'phoneNumber', 'matchedType', 'matchedEntityId', 'matchedName',
+          'shopName', 'company', 'location', 'direction', 'outcomeNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'phoneNumber', 'matchedType', 'matchedEntityId', 'matchedName',
+          'shopName', 'company', 'location', 'direction', 'outcomeNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.phoneNumber is string && data.phoneNumber.size() >= 10 && data.phoneNumber.size() <= 15 && data.phoneNumber.matches('^[0-9]{10,15}$')
+        && data.matchedType in ['retailer', 'lead', 'unknown']
+        && data.matchedEntityId is string && data.matchedEntityId.size() <= 128
+        && data.matchedName is string && data.matchedName.size() <= 100
+        && data.shopName is string && data.shopName.size() <= 120
+        && data.company is string && data.company.size() <= 60
+        && data.location is string && data.location.size() <= 100
+        && data.direction in ['incoming', 'outgoing']
+        && data.outcomeNote is string && data.outcomeNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private Distributor Profile (Master Gate)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Language Preference
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'updatedAt'])
+          // Action: Update Custom Companies List
+          || incoming().diff(existing()).affectedKeys().hasOnly(['customCompanies', 'updatedAt'])
+          // Action: Update Display Name
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          // Action: Update GitHub Repo Slug for APK Downloads
+          || incoming().diff(existing()).affectedKeys().hasOnly(['githubRepo', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // Retailers Subcollection (PII strictly owner-only)
+      match /retailers/{retailerId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(retailerId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(retailerId)
+          && isValidRetailer(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(retailerId)
+          && isValidRetailer(incoming())
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId)
+          && (
+            // Action: Edit Retailer Profile
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'company', 'location', 'address', 'name', 'shopName', 'retailerId',
+              'mobile', 'altMobile', 'altContacts', 'businessType', 'details', 'status', 'updatedAt'
+            ])
+            // Action: Toggle Active/Inactive Status
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(retailerId)
+          && existing().ownerId == request.auth.uid
+          && hasParentUser(userId);
+      }
+
+      // Leads Subcollection (PII strictly owner-only + Terminal State Lock on converted)
+      match /leads/{leadId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(leadId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(leadId)
+          && isValidLead(incoming())
+          && incoming().status != 'converted'
+          && incoming().convertedRetailerId == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(leadId)
+          && isValidLead(incoming())
+          && existing().ownerId == request.auth.uid
+          && existing().status != 'converted'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId)
+          && (
+            // Action: Update Lead Info / Follow-Up (non-terminal)
+            (
+              incoming().status != 'converted'
+              && incoming().convertedRetailerId == ''
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'shopName', 'mobile', 'location', 'interestedCompany',
+                'status', 'followUpDate', 'notes', 'updatedAt'
+              ])
+            )
+            // Action: Convert Lead Atomically to Retailer (existsAfter guarantee)
+            || (
+              incoming().status == 'converted'
+              && isValidId(incoming().convertedRetailerId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'convertedRetailerId', 'updatedAt'
+              ])
+              && existsAfter(/databases/$(database)/documents/users/$(userId)/retailers/$(incoming().convertedRetailerId))
+            )
+          );
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(leadId)
+          && existing().ownerId == request.auth.uid
+          && hasParentUser(userId);
+      }
+
+      // Call Logs Subcollection (PII strictly owner-only)
+      match /callLogs/{logId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(logId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && isValidId(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidCallLog(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId);
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && isValidCallLog(incoming())
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && hasParentUser(userId)
+          && (
+            // Action: Update Call Outcome Note
+            incoming().diff(existing()).affectedKeys().hasOnly(['outcomeNote', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(logId)
+          && existing().ownerId == request.auth.uid
+          && hasParentUser(userId);
+      }
+    }
+  }
+}

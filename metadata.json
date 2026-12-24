@@ -1,0 +1,6 @@
+{
+  "name": "MitraDesk",
+  "description": "Mobile-first offline-synced distributor CRM for Spice Money & Fino Bank retailers, leads, and Truecaller-style in-app Caller ID.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

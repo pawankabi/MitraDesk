@@ -1,0 +1,302 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Distributor Profile & Settings",
+      "description": "Private distributor account profile storing language preference, custom company list, and optional GitHub repository for APK updates.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "language": {
+          "type": "string",
+          "enum": ["hi", "en"]
+        },
+        "customCompanies": {
+          "type": "array",
+          "description": "Bounded list of up to 20 custom distributor company names."
+        },
+        "githubRepo": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^$|^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$",
+          "description": "Optional GitHub repository slug (e.g. username/MitraDesk) for downloading latest Android APK releases."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "language", "customCompanies", "createdAt", "updatedAt"]
+    },
+    "Retailer": {
+      "title": "Retailer",
+      "description": "A Spice Money, Fino Bank, or custom-company retailer managed by the distributor, supporting full address and up to 15 labeled alternate numbers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "company": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "retailerId": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "altMobile": {
+          "type": "string",
+          "maxLength": 15,
+          "pattern": "^$|^[0-9]{10,15}$"
+        },
+        "altContacts": {
+          "type": "array",
+          "description": "Bounded list of up to 15 labeled alternate contact numbers ({ phone, label })."
+        },
+        "businessType": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "company",
+        "location",
+        "name",
+        "shopName",
+        "retailerId",
+        "mobile",
+        "altMobile",
+        "businessType",
+        "details",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Lead": {
+      "title": "Prospective Retailer Lead",
+      "description": "A prospective retailer / customer tracked through follow-up and onboarding.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "mobile": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "interestedCompany": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "follow_up", "docs_pending", "converted", "not_interested"]
+        },
+        "followUpDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "convertedRetailerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "shopName",
+        "mobile",
+        "location",
+        "interestedCompany",
+        "status",
+        "followUpDate",
+        "notes",
+        "convertedRetailerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CallLog": {
+      "title": "Call History Entry",
+      "description": "Incoming or outgoing call record matched against saved retailers or leads.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phoneNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[0-9]{10,15}$"
+        },
+        "matchedType": {
+          "type": "string",
+          "enum": ["retailer", "lead", "unknown"]
+        },
+        "matchedEntityId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "matchedName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "shopName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "company": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["incoming", "outgoing"]
+        },
+        "outcomeNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "phoneNumber",
+        "matchedType",
+        "matchedEntityId",
+        "matchedName",
+        "shopName",
+        "company",
+        "location",
+        "direction",
+        "outcomeNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private distributor profile and settings document (master gate for all subcollections)."
+    },
+    "/users/{userId}/retailers/{retailerId}": {
+      "schema": { "$ref": "#/entities/Retailer" },
+      "description": "Retailer records owned exclusively by userId."
+    },
+    "/users/{userId}/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/Lead" },
+      "description": "Prospective retailer leads owned exclusively by userId."
+    },
+    "/users/{userId}/callLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CallLog" },
+      "description": "Call history & Caller ID logs owned exclusively by userId."
+    }
+  }
+}
